@@ -1,4 +1,4 @@
-// 縮尺よみの検査。問題の作り方（10種類×3000問：選び肢・答えは1つ・答えと2段目の計算のしかたが別に書いた計算どおり・出典がある）・
+// 縮尺よみの検査。問題の作り方（14種類×3000問：選び肢・答えは1つ・答えと2段目の計算のしかたが別に書いた計算どおり・出典がある）・
 // 今日の5問と上級の組み方（3年分）・とことんの並び（何百回作って1回の中で重ならない）・通しで遊ぶ・まちがい・ヒント・続きから・
 // 上級・練習・とことん・地図帳・実績・カレンダー・あとから・文字の大きさ・言い方（公式の情報の代わりにしない）・スマホ幅・PWA・引き継ぎ・見やすさを確かめる。
 // 使い方: node qa/run.mjs   失敗があれば終了コード 1。結果は qa-report/report.md。
@@ -42,6 +42,10 @@ function resolve(kind, q, P) {
   if (kind === "takasa") { const b = m1(/高さ(\d+)mの等高線/), n = m1(/細い等高線を(\d+)本/); return { ok: (v) => num(v.replace("m", "")) === b + n * MAIN, g: "sen" }; }
   if (kind === "sa") { const k = m1(/太い計曲線を(\d+)本/), n = m1(/細い主曲線を(\d+)本/); return { ok: (v) => num(v.replace("m", "")) === k * THICK + n * MAIN, g: "sen" }; }
   if (kind === "hojo") { const lo = /下の主曲線は(\d+)m/.test(q) ? m1(/下の主曲線は(\d+)m/) : m1(/、(\d+)mの主曲線と/); return { ok: (v) => num(v.replace("m", "")) === lo + AUX, g: "sen" }; }
+  if (kind === "tsunagi") { const g = q.match(/^(.+?)の地図で([\d.]+)cm、続く道は(.+?)の地図で([\d.]+)cm/), sum = num(g[2]) * DEN[g[1]] / 100 + num(g[4]) * DEN[g[3]] / 100; return { ok: (v) => Math.abs(toM(v) - sum) < 1e-6, g: "kakeru" }; }
+  if (kind === "menmichi") { const a = toM2((q.match(/実際の広さが(.+?)の正方形/) || [])[1]); return { ok: (v) => Math.abs(num(v.replace("cm", "")) - Math.sqrt(a) * 100 / DEN[(q.match(/。(.+?)の地図では/) || [])[1]]) < 1e-6, g: "waru" }; }
+  if (kind === "menkurabe") { const g = q.match(/^(.+?)の地図で([\d.]+)cm²の土地がある。同じ土地は(.+?)の地図では/), r = DEN[g[1]] / DEN[g[3]]; return { ok: (v) => Math.abs(num(v.replace("cm²", "")) - num(g[2]) * r * r) < 1e-6, g: "kakeru" }; }
+  if (kind === "hongo") { const g = q.match(/高さ(\d+)mの細い等高線から(\d+)mの細い等高線まで/); return { ok: (v) => num(v.replace("本", "")) === (num(g[2]) - num(g[1])) / MAIN, g: "sen" }; }
   if (kind === "kankaku") {
     const A = [[/細い線（主曲線）は、高さ何m/, "10m"], [/太い線（計曲線）は、高さ何m/, "50m"], [/主曲線）を5本あがると/, "50m"], [/間に、細い主曲線は何本/, "4本"], [/どこから数えた高さ/, "平均海面"], [/計曲線を2本あがると/, "100m"]].find(([re]) => re.test(q));
     return A ? { ok: (v) => v === A[1], g: "sen" } : null;
@@ -75,7 +79,7 @@ function resolve(kind, q, P) {
   check(`問題：${G.KINDS.length}種類×${N}問で、選び肢（やさしい3・ほか4）・答えは1つ・答えと計算のしかたが別に書いた計算どおり・出典がある・等高線は2万5千分の1だけ`, Object.keys(bad).length === 0, JSON.stringify(bad));
   const total = Object.values(seen).reduce((a, s) => a + s.size, 0), few = G.KINDS.filter((k) => seen[k.id].size < 6).map((k) => `${k.id}:${seen[k.id].size}`);
   check("問題の数：全部で300通り以上・どの種類も6通り以上（好きなだけ遊んでも同じ問題が続かない。game-dev.md F6）", total >= 300 && few.length === 0, `${total}通り ${few.join(",")}`);
-  check("問題：種類は10（やさしい3・ふつう3・むずかしい4）", G.KINDS.length === 10 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "3,3,4");
+  check("問題：種類は14（やさしい3・ふつう3・むずかしい8。むずかしい4つは 2026-12-24 から）", G.KINDS.length === 14 && [0, 1, 2].map((l) => G.kindsOf(l).length).join() === "3,3,8" && G.kindsOf(2, "2026-12-23").length === 4 && G.kindsOf(2, "2026-12-24").length === 8);
   const gs = new Set(); for (const k of G.KINDS) for (let s = 0; s < 50; s++) gs.add(G.make(`${k.id}|g${s}`).grp);
   check("2段目は4つの計算のしかたが全部答えに出る", ["kakeru", "waru", "bunbo", "sen"].every((x) => gs.has(x)) && Object.keys(G.GROUPS).length === 4);
   check("等高線の間隔が地形図図式（2万5千分の1：主曲線10m・計曲線50m・補助曲線5m）とそろっている", G.SCALE[25000].main === MAIN && G.SCALE[25000].thick === THICK && G.SCALE[25000].aux === AUX && !("main" in G.SCALE[50000]));
@@ -87,19 +91,20 @@ function resolve(kind, q, P) {
 }
 {
   // 今日の5問・上級の組み方（3年分）
-  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
+  const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "", prevHk = [];
   const d0 = Date.parse("2026-11-17");
   for (let i = 0; i < 365 * 3; i++) {
     const d = new Date(d0 + i * 864e5).toISOString().slice(0, 10), dl = G.dailyTags(d), hl = G.hardTags(d);
     const dk = dl.map((t) => t.split("|")[0]), hk = hl.map((t) => t.split("|")[0]);
     if (dl.length !== 5 || new Set(dk).size !== 5 || dk.map((k) => G.BY[k].lv).join() !== "0,0,1,1,2") bad.push(d + " 今日");
-    if (hl.length !== 3 || new Set(hk).size !== 3 || hk.some((k) => G.BY[k].lv !== 2) || hk.includes(dk[4])) bad.push(d + " 上級");
+    if (hl.length !== 3 || new Set(hk).size !== 3 || (d >= "2026-12-24" ? hk.filter((k) => G.BY[k].lv === 2).length < 2 || hk.some((k) => G.BY[k].lv < 1) : hk.some((k) => G.BY[k].lv !== 2)) || hk.includes(dk[4]) || (d > "2026-12-24" && prevHk.some((k) => hk.includes(k)))) bad.push(d + " 上級");
+    prevHk = hk;
     if (JSON.stringify(dl) !== JSON.stringify(G.dailyTags(d))) bad.push(d + " 同じにならない");
     if (dk.join() === prev) sameAsPrev++; prev = dk.join();
     if (i < 60) [...dk, ...hk].forEach((k) => cover.add(k));
   }
   check("今日の5問（やさしい2・ふつう2・むずかしい1、種類は重ねない）と上級（むずかしい3・今日のむずかしいと別）を3年分作れる", bad.length === 0, bad.slice(0, 5).join(","));
-  check("2か月のうちに10種類が全部出る・前の日と同じ組の日が少ない", cover.size === 10 && sameAsPrev < 120, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
+  check("2か月のうちに14種類が全部出る・前の日と同じ組の日が少ない", cover.size === 14 && sameAsPrev < 120, `${cover.size}種類・前の日と同じ ${sameAsPrev}日`);
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-17 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-17")[0]);
   check("第1回（2026-11-17）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
@@ -540,7 +545,7 @@ try {
   await q.close(); }
 { const q = await newPage(); await closeHow(q);
   await q.evaluate(() => { localStorage.setItem("ssk-v1", JSON.stringify({ v: 1, tut: true, days: {}, hdays: {}, adays: {}, dex: { constructor: 1, toString: 2, kyori25: 1 }, runs: {}, kofi: {}, ach: {}, ebest: 0 })); }); await q.reload(); await q.waitForTimeout(150);
-  check("記録に constructor などの鍵が入っても、地図帳と実績の種類に数えない（CodeRabbit funka-level#1）", (await q.textContent("#go-dex")).includes("1/10") && await q.evaluate(() => __nm.tally(__nm.load()).kinds) === 1, await q.textContent("#go-dex"));
+  check("記録に constructor などの鍵が入っても、地図帳と実績の種類に数えない（CodeRabbit funka-level#1）", (await q.textContent("#go-dex")).includes("1/14") && await q.evaluate(() => __nm.tally(__nm.load()).kinds) === 1, await q.textContent("#go-dex"));
   await q.close(); }
 { const bad = G.KINDS.filter((k) => { for (let i = 0; i < 200; i++) if (!["kakeru", "waru", "bunbo", "sen"].includes(G.make(`${k.id}|g${i}`).grp)) return true; return false; }).map((k) => k.id);
   check("2段目「どう計算した？」：どの種類の問題も答えは4つのどれか・選び肢は4つ", bad.length === 0 && Object.keys(G.GROUPS).join() === "kakeru,waru,bunbo,sen", bad.join(",")); }

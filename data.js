@@ -6,7 +6,7 @@
 // 地図の長さ・高さの数字は練習用の作り話。答えはコードで計算して決める。場所の名前は出さない。
 // 1問は、地図の場面を見て答えを選ぶ。正解したら2段目「どう計算した？」を選ぶ。
 // 乱数 R は呼ぶ回数が毎回同じになるように使う（sort の比較の中では引かない）。同じ tag なら、どの端末でも同じ問題になる。
-// KINDS・言い回しの並びは最後に足すだけにする（並べ替え・削除をすると過去の日の問題が変わる）。
+// KINDS・言い回しの並びは最後に足すだけにする（並べ替え・削除をすると過去の日の問題が変わる）。足す種類には since:"2026-12-24"（出し始める日）を付ける。
 (function (root) {
   "use strict";
   const LV = ["やさしい", "ふつう", "むずかしい"];
@@ -152,6 +152,32 @@
       return { media: MEDIA[md], q, opts: optsOf(R, h + "m", [lo + 2.5 + "m", lo + s.main + "m", lo + 1 + "m", lo - s.aux + "m"], 4), ans: h + "m", grp: "sen", v: `${lo}:${up}:${md}`,
         why: `補助曲線は、主曲線（10mごと）の間を5m又は2.5mごとに表します。ここは5mの線なので、${lo} ＋ 5 ＝ ${h}mです。` };
     },
+    // 道のりの合計：2つの地図（縮尺がちがう）の長さを足す（2026-12 上級の種類を足した。since 2026-12-24）
+    tsunagi(R) {
+      const [d1, d2] = pick(R, [[25000, 50000], [50000, 25000]]), c1 = pick(R, range(1, 8, 0.5)), c2 = pick(R, range(1, 8, 0.5)), m1 = c1 * d1 / 100, m2 = c2 * d2 / 100, m = m1 + m2, md = ri(R, 0, MEDIA.length - 1);
+      return { media: MEDIA[md], q: `${name(d1)}の地図で${fmt(c1)}cm、続く道は${name(d2)}の地図で${fmt(c2)}cm。あわせた実際の道のりは？`, opts: optsOf(R, mOf(m), [mOf((c1 + c2) * d1 / 100), mOf((c1 + c2) * d2 / 100), mOf(m / 2), mOf(m * 2), mOf(m1 * 2 + m2)], 4), ans: mOf(m), grp: "kakeru", v: `${d1}:${c1}:${c2}:${md}`,
+        why: `${fmt(c1)} × ${fmt(d1)} ＝ ${mOf(m1)}、${fmt(c2)} × ${fmt(d2)} ＝ ${mOf(m2)}。あわせて ${mOf(m)}です。縮尺がちがうので、別々に出して足します。` };
+    },
+    // 実際の面積 → 地図の1辺
+    menmichi(R) {
+      const d = pick(R, DENOMS), cm = pick(R, [1, 2, 3, 4, 6]), side = cm * d / 100, a = side * side, md = ri(R, 0, MEDIA.length - 1);
+      const sq = (x) => (x >= 1e6 ? `${fmt(x / 1e6)}km²` : `${fmt(x)}m²`);
+      return { media: MEDIA[md], q: `実際の広さが${sq(a)}の正方形の土地。${name(d)}の地図では、1辺は何cm？`, opts: optsOf(R, fmt(cm) + "cm", [fmt(cm * cm) + "cm", fmt(cm * 2) + "cm", fmt(cm / 2) + "cm", fmt(cm * 4) + "cm"], 4), ans: fmt(cm) + "cm", grp: "waru", v: `${d}:${cm}:${md}`,
+        why: `面積 ${sq(a)} の正方形の1辺は ${mOf(side)} ＝ ${fmt(side * 100)}cm。${fmt(side * 100)} ÷ ${fmt(d)} ＝ ${fmt(cm)}cmです。` };
+    },
+    // 同じ土地の、地図の上の面積くらべ
+    menkurabe(R) {
+      const w = ri(R, 0, 1), cm2 = pick(R, w ? [2, 3, 5, 6, 8, 10] : [8, 12, 16, 20, 24, 32]), md = ri(R, 0, MEDIA.length - 1);
+      const [from, to] = w ? [50000, 25000] : [25000, 50000], a = cm2 * (from / to) * (from / to);
+      return { media: MEDIA[md], q: `${name(from)}の地図で${fmt(cm2)}cm²の土地がある。同じ土地は${name(to)}の地図では何cm²？`, opts: optsOf(R, fmt(a) + "cm²", [fmt(cm2 * (from / to)) + "cm²", fmt(w ? cm2 / 4 : cm2 * 4) + "cm²", fmt(w ? cm2 / 2 : cm2 * 2) + "cm²", fmt(cm2) + "cm²"], 4), ans: fmt(a) + "cm²", grp: "kakeru", v: `${cm2}:${w}:${md}`,
+        why: `長さは ${fmt(from / to)} 倍になるので、面積はその2乗。${fmt(cm2)} × ${fmt(from / to)} × ${fmt(from / to)} ＝ ${fmt(a)}cm²です。` };
+    },
+    // 2つの高さのあいだの、主曲線の数
+    hongo(R) {
+      const s = SCALE[C], lo = pick(R, range(0, 900, 10)), n = ri(R, 3, 12), up = lo + n * s.main, md = ri(R, 0, MEDIA.length - 1);
+      return { media: MEDIA[md], q: `${name(C)}の地形図。高さ${lo}mの細い等高線から${up}mの細い等高線まで、細い主曲線を何本あがる？（${lo}mの線は数えない）`, opts: optsOf(R, n + "本", [n - 1 + "本", n + 1 + "本", n * 2 + "本", Math.round(n / 5) + "本"], 4), ans: n + "本", grp: "sen", v: `${lo}:${n}:${md}`,
+        why: `主曲線は${s.main}mごと。(${up} − ${lo}) ÷ ${s.main} ＝ ${n}本です。` };
+    },
   };
 
   const KINDS = [
@@ -165,10 +191,14 @@
     { id: "sa", lv: 2, name: "高さの差", src: ["toko", "zushiki"], look: "太い計曲線は50mごと、細い主曲線は10mごとです。", key: "50m × 計曲線の数 ＋ 10m × 主曲線の数" },
     { id: "menseki", lv: 2, name: "地図で面積", src: ["kyori"], look: "1辺の実際の長さを出してから、かけ合わせます。", key: "2万5千分の1の1cm ＝ 250m。250m × 250m ＝ 62,500m²" },
     { id: "hojo", lv: 2, name: "補助曲線", src: ["zushiki"], look: "補助曲線は、主曲線の間に引く破線です。", key: "補助曲線：主曲線の間を5m又は2.5mごと" },
+    { id: "tsunagi", lv: 2, name: "縮尺がちがう道のり", src: ["kyori"], look: "縮尺ごとに実際の長さを出してから、足します。", key: "地図の長さ × 分母 を縮尺ごとに出して、足す", since: "2026-12-24" },
+    { id: "menmichi", lv: 2, name: "面積から地図の辺", src: ["kyori"], look: "面積から1辺の実際の長さを出し、分母でわります。", key: "正方形の1辺 ＝ √面積。÷ 分母 で地図の長さ", since: "2026-12-24" },
+    { id: "menkurabe", lv: 2, name: "地図の上の面積くらべ", src: ["kyori"], look: "長さの倍率をまず出し、面積はその2乗にします。", key: "長さが2倍なら、面積は4倍", since: "2026-12-24" },
+    { id: "hongo", lv: 2, name: "等高線の本数", src: ["toko", "zushiki"], look: "高さの差を、主曲線の間隔でわります。", key: "（高さの差）÷ 10m ＝ 主曲線の本数", since: "2026-12-24" },
   ];
   for (const k of KINDS) k.make = MK[k.id];
   const BY = Object.fromEntries(KINDS.map((k) => [k.id, k]));
-  const kindsOf = (lv) => KINDS.filter((k) => k.lv === lv).map((k) => k.id);
+  const kindsOf = (lv, date) => KINDS.filter((k) => k.lv === lv && (!date || !k.since || k.since <= date)).map((k) => k.id); // since:"YYYY-MM-DD" の種類は、その日から今日の問題・上級に出す（過去の日の問題を変えない。練習・とことんは日が無いので全部）
 
   // part:seedOf:begin（shared-workflows の template/parts/data/seedOf.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
   function seedOf(str) { let h = 2166136261; for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -187,14 +217,22 @@
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
 
+  // part:hardPick:begin（shared-workflows の template/parts/data/hardPick.js の写し。ここでは直さない。node scripts/sync-template.mjs で写す）
+  function hardPick(date, pool, extra, n) { const ord = (a) => a.slice().sort((x, y) => seedOf("hard-order:" + x) - seedOf("hard-order:" + y)), p = ord(pool), e = ord(extra || []); while (p.length < 2 * n && e.length) p.push(e.shift()); const s = (Math.floor(Date.parse(date) / 864e5) * n) % p.length; return Array.from({ length: Math.min(n, p.length) }, (_, i) => p[(s + i) % p.length]); }
+  // part:hardPick:end
+  // 2026-12-24 から上級の種類は前の日と重ならないよう回して選ぶ（上級が前の日と同じ種類 63%。5種類から3つをでたらめに選ぶと6割重なる）。
+  // 足りない種類は「ふつう」から足す。今日のむずかしい1問は上級の3種類のほかから選ぶ。過去の日の問題は変えない
+  const HARD_ROT_FROM = "2026-12-24";
+  const hardWin = (date) => hardPick(date, kindsOf(2, date), kindsOf(1, date), 3);
   // 今日の5問（やさしい2・ふつう2・むずかしい1）。種類は重ねない
   function dailyTags(date) {
-    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, kindsOf(2), 1);
+    const R = rng(seedOf("day:" + date)), e = pickN(R, kindsOf(0), 2), n = pickN(R, kindsOf(1), 2), h = pickN(R, date >= HARD_ROT_FROM ? kindsOf(2, date).filter((x) => !hardWin(date).includes(x)) : kindsOf(2, date), 1);
     return [...e, ...n, ...h].map((id, i) => `${id}|${date}:d${i}`);
   }
   // 上級の3問（むずかしいだけ・今日の5問のむずかしいとは別の種類）
   function hardTags(date) {
-    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2).filter((x) => x !== dh), 3);
+    if (date >= HARD_ROT_FROM) return hardWin(date).map((id, i) => `${id}|${date}:h${i}`);
+    const dh = dailyTags(date)[4].split("|")[0], R = rng(seedOf("hard:" + date)), h = pickN(R, kindsOf(2, date).filter((x) => x !== dh), 3);
     return h.map((id, i) => `${id}|${date}:h${i}`);
   }
 
