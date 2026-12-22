@@ -103,6 +103,13 @@ function resolve(kind, q, P) {
   // 過去の日の問題が変わらない（data.js を直したときの見張り。値は 2026-11-17 に作ったもの）
   const P0 = G.make(G.dailyTags("2026-11-17")[0]);
   check("第1回（2026-11-17）の1問目が作ったときのまま（並べ替え・削除で過去の日の問題を変えない）", `${P0.kind}:${P0.v}` === PIN, `${P0.kind}:${P0.v}`);
+  // 数の選び肢：MID_FROM の日から、正解が大きさの真ん中ばかりにならない（それ以前の日は変えない。2026-12 game-fun：4択の 84% が真ん中）
+  check("過去の日の選び肢が変わらない：2026-12-01 の5問と上級", [...G.dailyTags("2026-12-01"), ...G.hardTags("2026-12-01")].map((t) => G.make(t).opts.join("/")).join("¦") === "1km/500m/2km¦3.5km/1.75km/7km¦7cm/3.5cm/14cm/28cm¦52cm/260cm/13cm/26cm¦2km²/500,000m²/1km²/1,000m²¦60m/100m/120m/20m¦142.5m/150m/145m/141m¦20万分の1/2万5千分の1/5万分の1/1万分の1");
+  { const num = (s) => { const t = String(s).replace(/,/g, ""); if (/分の/.test(t)) { const m = t.match(/^([\d.]+)(万)?(?:(\d+)千)?分の/); return m ? parseFloat(m[1]) * (m[2] ? 1e4 : 1) + (m[3] ? +m[3] * 1e3 : 0) : NaN; } const m = t.match(/-?\d+(?:\.\d+)?/g); return m ? parseFloat(m[m.length - 1]) * (/km²/.test(t) ? 1e6 : /km/.test(t) ? 1e3 : 1) : NaN; };
+    const c = { 3: [0, 0], 4: [0, 0] }; let bad = 0;
+    for (let i = 0; i < 200; i++) { const d = new Date(Date.parse(G.MID_FROM) + i * 864e5).toISOString().slice(0, 10);
+      for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t), n = P.opts.length; if (n < 3 || !P.opts.includes(P.ans) || new Set(P.opts).size !== n) bad++; if (n < 3 || t.startsWith("bunbo") || P.opts.some((o) => !isFinite(num(o)))) continue; const a = num(P.ans), r = P.opts.filter((o) => num(o) < a).length; c[n][0]++; if (r > 0 && r < n - 1) c[n][1]++; } }
+    check("数の選び肢：正解が大きさの真ん中にある割合が、でたらめ（3択33%・4択50%）＋25ポイント以下（200日）", c[3][1] / c[3][0] <= 1 / 3 + 0.25 && c[4][1] / c[4][0] <= 0.5 + 0.25 && bad === 0, `3択 ${c[3][1]}/${c[3][0]}・4択 ${c[4][1]}/${c[4][0]}・不正 ${bad}`); }
 }
 
 // ---- 2. ファイルの中身 ----
