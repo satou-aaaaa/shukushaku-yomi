@@ -44,7 +44,25 @@
   const fmt = (n) => { const [i, d] = String(Math.round(n * 1000) / 1000).split("."); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); };
   // 長さ（m）を言う：1000m 以上は km も
   const mOf = (m) => (m >= 1000 && Number.isInteger(m / 10) ? `${fmt(m / 1000)}km` : `${fmt(m)}m`); // 1km 以上で小数2けたまでなら km
-  function optsOf(R, ans, cands, n) { const out = [ans]; for (const c of cands) { if (out.length >= n) break; if (c && !out.includes(c) && !/\.\d{3}/.test(c)) out.push(c); } return shuffle(R, out); } // 小数3けたの選び肢は出さない
+  function optsOld(R, ans, cands, n) { const out = [ans]; for (const c of cands) { if (out.length >= n) break; if (c && !out.includes(c) && !/\.\d{3}/.test(c)) out.push(c); } return shuffle(R, out); } // 小数3けたの選び肢は出さない
+  // 数の選び肢：HARD_FROM の日から（と日の無い練習・とことん）、正解より小さいまちがいの数をでたらめに決める（2026-12 game-fun：4択の 84% で正解が大きさの真ん中。×2・÷2・×10 が対で、真ん中を選べば当たった）
+  const MID_FROM = "2026-12-24";
+  let newOpts = false;
+  const numOf = (s) => { const t = String(s).replace(/,/g, ""); if (/分の/.test(t)) { const m = t.match(/^([\d.]+)(万)?(?:(\d+)千)?分の/); return m ? parseFloat(m[1]) * (m[2] ? 1e4 : 1) + (m[3] ? +m[3] * 1e3 : 0) : NaN; } const m = t.match(/-?\d+(?:\.\d+)?/g); return m ? parseFloat(m[m.length - 1]) * (/km²/.test(t) ? 1e6 : /km/.test(t) ? 1e3 : 1) : NaN; };
+  function optsOf(R, ans, cands, n) {
+    if (!newOpts) return optsOld(R, ans, cands, n);
+    const a = numOf(ans), pool = [], seen = new Set([ans]);
+    for (const c of cands) if (c && !seen.has(c) && !/\.\d{3}/.test(c)) { seen.add(c); pool.push(c); }
+    if (!isFinite(a) || pool.some((c) => !isFinite(numOf(c)) || numOf(c) === a)) return optsOld(R, ans, cands, n);
+    // 片側が足りないときは、答えの数を 3・5・4 倍と 1/3・1/5・1/4 にした選び肢で補う（単位・書き方は答えと同じ）
+    const sp = /^(-?[\d,]+(?:\.\d+)?)(\D.*)$/.exec(ans), more = (fs) => (sp ? fs.map((f) => { const v = parseFloat(sp[1].replace(/,/g, "")) * f; return Number.isInteger(parseFloat(sp[1].replace(/,/g, ""))) && !Number.isInteger(v) ? "" : fmt(v) + sp[2]; }).filter((c) => c && !seen.has(c) && !/\.\d{3}/.test(c)) : []);
+    let lo = pool.filter((c) => numOf(c) < a), hi = pool.filter((c) => numOf(c) > a);
+    if (lo.length < n - 1) lo = lo.concat(more([1 / 3, 1 / 5, 1 / 4]).filter((c) => numOf(c) < a));
+    if (hi.length < n - 1) hi = hi.concat(more([3, 5, 4]).filter((c) => numOf(c) > a));
+    let k = Math.min(Math.floor(R() * n), lo.length), j = n - 1 - k;
+    if (j > hi.length) { j = hi.length; k = Math.min(n - 1 - j, lo.length); }
+    return shuffle(R, [ans, ...lo.slice(0, k), ...hi.slice(0, j)]);
+  }
   const MEDIA = ["ハイキングの計画", "社会の授業", "まち歩き", "山のぼりの下調べ", "自由研究"];
   const name = (d) => SCALE[d].n;
   const range = (a, b, st) => { const o = []; for (let x = a; x <= b + 1e-9; x += st) o.push(Math.round(x * 10) / 10); return o; };
@@ -163,6 +181,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = Object.prototype.hasOwnProperty.call(BY, kind) ? BY[kind] : null;
     if (!k) return null;
+    const dm = /\|(\d{4}-\d\d-\d\d)/.exec(tag); newOpts = !dm || dm[1] >= MID_FROM;
     const p = k.make(rng(seedOf(tag)), k.lv);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, type: "act", rev: false, src: k.src.map((s) => SRC[s]), ...p };
   }
@@ -179,6 +198,6 @@
     return h.map((id, i) => `${id}|${date}:h${i}`);
   }
 
-  const SSK = { KINDS, BY, GROUPS, LV, SRC, SCALE, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
+  const SSK = { KINDS, BY, GROUPS, LV, SRC, SCALE, MID_FROM, kindsOf, seedOf, rng, make, keyOf, dailyTags, hardTags, pickN };
   if (typeof module !== "undefined" && module.exports) module.exports = SSK; else root.SSK = SSK;
 })(typeof self !== "undefined" ? self : this);
